@@ -1,7 +1,7 @@
 {
   "name": "@farfarfun/utools-fundata",
   "funbuild": { "build": "sh build.sh" },
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "数形万变 FunData：离线 15 合 1 开发者数据工具箱，涵盖 10 格式互转、SQL、Protobuf、文本编解码、JWT、哈希/HMAC、UUID/密钥、时间戳、Cron、正则、颜色、进制、字节、文本对比与批处理",
   "license": "MIT",
   "homepage": "https://farfarfun.github.io/packages/utools-fundata/",
