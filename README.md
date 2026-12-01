@@ -1,4 +1,4 @@
-<p align="center"><img src="utools/logo.png" width="88" alt="数形万变"></p>
+<p align="center"><img src="https://farfarfun.com/brand/png/icon/fundata-256.png" width="88" alt="数形万变"></p>
 <h1 align="center">数形万变 · FunData</h1>
 <p align="center">离线 15 合 1 开发者数据工具箱：10 格式互转、SQL 美化、Protobuf、文本编解码、JWT、哈希/HMAC、UUID/密钥、时间戳、Cron、正则、颜色对比度、进制、字节、文本对比与批处理。</p>
 <p align="center"><a href="https://farfarfun.github.io/packages/utools-fundata/">产品主页</a> · <a href="https://github.com/farfarfun-utools/utools-fundata/actions">构建与截图</a> · <a href="https://github.com/farfarfun-utools/utools-fundata/issues">反馈问题</a> · <a href="https://github.com/farfarfun-utools/utools-plugins">更多插件</a></p>
