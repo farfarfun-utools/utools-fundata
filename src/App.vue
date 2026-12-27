@@ -74,7 +74,12 @@ const showSettings = ref(false)
 const showCmdPalette = ref(false)
 const overviewQuery = ref('')
 const overviewCategory = ref<'all' | ToolCategory>('all')
-const liveMetrics = ref('')
+const metrics = ref<Partial<Record<ToolId, string>>>({})
+const recent = ref<ToolId[]>([])
+const edited = ref(new Set<ToolId>())
+const resultTools: ToolId[] = ['convert', 'encoding', 'sql', 'proto', 'textbatch']
+const targets = TOOL_REGISTRY.filter(tool => [...resultTools, 'hash', 'diff', 'regex'].includes(tool.id))
+
 const dragOver = ref(false)
 
 const activeToolRef = ref<ToolComponentApi | null>(null)
@@ -91,6 +96,14 @@ const isOverview = computed(() => studio.value.activeView === 'overview')
 const activeToolId = computed<ToolId | null>(() =>
   studio.value.activeView === 'overview' ? null : studio.value.activeView,
 )
+
+const liveMetrics = computed(() => activeToolId.value ? metrics.value[activeToolId.value] : '')
+const recordMetrics = computed(() => {
+  const id = activeToolId.value
+  return (message: string) => {
+    if (id) metrics.value[id] = message
+  }
+})
 
 const activeToolMeta = computed(() =>
   activeToolId.value ? getToolMeta(activeToolId.value) : null,
@@ -121,6 +134,16 @@ const groupedTools = computed(() =>
   })),
 )
 
+watch(activeToolId, (id) => {
+  if (id) recent.value = [id, ...recent.value.filter(item => item !== id)].slice(0, 5)
+}, { immediate: true })
+
+function markEdited(event: Event) {
+  if (activeToolId.value && (event.target as Element).matches('textarea, input:not([type=checkbox],[type=range])')) {
+    edited.value.add(activeToolId.value)
+  }
+}
+
 const filteredOverviewTools = computed(() => {
   const q = overviewQuery.value.trim().toLowerCase()
   return TOOL_REGISTRY.filter((tool) => {
@@ -142,6 +165,9 @@ const filteredOverviewTools = computed(() => {
       .join(' ')
       .toLowerCase()
     return q.split(/\s+/).every((tok) => hay.includes(tok))
+  }).sort((a, b) => {
+    const priority = (id: ToolId) => (edited.value.has(id) ? 0 : 10) + (recent.value.includes(id) ? recent.value.indexOf(id) : 5)
+    return priority(a.id) - priority(b.id)
   })
 })
 
@@ -190,9 +216,6 @@ watch(
 function selectView(view: ActiveView) {
   studio.value.activeView = view
   mobileNavOpen.value = false
-  if (view === 'overview') {
-    liveMetrics.value = ''
-  }
 }
 
 function cycleTheme() {
@@ -213,10 +236,10 @@ async function copyText(text: string) {
   if (!text) return
   try {
     if (typeof window !== 'undefined' && window.utools?.copyText) {
-      window.utools.copyText(text)
+      if (window.utools.copyText(text) === false) throw new Error()
     } else if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
       await navigator.clipboard.writeText(text)
-    }
+    } else throw new Error()
     notify(t(locale.value, 'action.copied'), 'success')
   } catch {
     notify(isEn.value ? 'Copy failed' : '复制失败', 'error')
@@ -250,10 +273,16 @@ function routeAndLoadContent(content: string, filename?: string, explicitTool?: 
   const decision = explicitTool
     ? { tool: explicitTool, payload: content }
     : detectRouteForInput(content, filename)
-  studio.value.activeView = decision.tool
-  mobileNavOpen.value = false
+  if (edited.value.has(decision.tool)) {
+    const tool = getToolMeta(decision.tool)
+    if (!window.confirm(isEn.value ? `Replace the current input in ${tool.shortEn}?` : `替换「${tool.shortZh}」中已编辑的输入？`)) return
+  }
+  selectView(decision.tool)
   nextTick(() => {
-    activeToolRef.value?.applyInput?.(decision.payload)
+    if (decision.tool !== activeToolId.value || !activeToolRef.value?.applyInput) return
+    activeToolRef.value.applyInput(decision.payload)
+    edited.value.add(decision.tool)
+    if (filename) notify(isEn.value ? `Loaded ${filename}` : `已载入 ${filename}`, 'success')
   })
 }
 
@@ -266,7 +295,16 @@ function handleExportActive() {
   const payload = activeToolRef.value?.getExportPayload?.()
   if (payload && payload.content) {
     exportFile(payload)
-  }
+  } else notify(isEn.value ? 'No result to export' : '当前没有可导出的结果', 'error')
+}
+
+function sendResult(event: Event) {
+  const select = event.target as HTMLSelectElement
+  const target = targets.find(tool => tool.id === select.value)
+  select.value = ''
+  const output = activeToolRef.value?.getExportPayload?.().content
+  if (!target || !output) return notify(isEn.value ? 'No result to send' : '当前没有可传递的结果', 'error')
+  routeAndLoadContent(output, undefined, target.id)
 }
 
 function triggerOpenFile() {
@@ -274,8 +312,7 @@ function triggerOpenFile() {
     try {
       const picked = window.fundata.openFile()
       if (picked) {
-        routeAndLoadContent(picked.content, picked.name, activeToolId.value ?? undefined)
-        notify(isEn.value ? `Opened ${picked.name}` : `已打开 ${picked.name}`, 'success')
+        routeAndLoadContent(picked.content, picked.name, activeToolRef.value?.applyInput ? activeToolId.value! : undefined)
       }
     } catch (err) {
       notify(err instanceof Error ? err.message : 'Failed to open file', 'error')
@@ -285,32 +322,32 @@ function triggerOpenFile() {
   fileInputRef.value?.click()
 }
 
+function singleFileNotice() {
+  notify(isEn.value ? 'Choose one file at a time' : '每次只能打开一个文件，请重新选择', 'error')
+}
+
+async function openBrowserFiles(files: FileList | null | undefined, target?: ToolId) {
+  if (!files?.length) return
+  if (files.length !== 1) return singleFileNotice()
+  const file = files[0]
+  if (file.size > 16 * 1024 * 1024) return notify(isEn.value ? 'File exceeds 16 MB' : '文件超过 16 MB', 'error')
+  try {
+    routeAndLoadContent(await file.text(), file.name, target)
+  } catch {
+    notify(isEn.value ? 'Could not read file' : '无法读取文件', 'error')
+  }
+}
+
 function handleBrowserFileChange(event: Event) {
   const input = event.target as HTMLInputElement
-  const file = input.files?.[0]
-  if (!file) return
-  const reader = new FileReader()
-  reader.onload = () => {
-    const content = typeof reader.result === 'string' ? reader.result : ''
-    routeAndLoadContent(content, file.name, activeToolId.value ?? undefined)
-    notify(isEn.value ? `Opened ${file.name}` : `已打开 ${file.name}`, 'success')
-  }
-  reader.readAsText(file)
+  void openBrowserFiles(input.files, activeToolRef.value?.applyInput ? activeToolId.value! : undefined)
   input.value = ''
 }
 
 function handleDrop(event: DragEvent) {
   event.preventDefault()
   dragOver.value = false
-  const file = event.dataTransfer?.files?.[0]
-  if (!file) return
-  const reader = new FileReader()
-  reader.onload = () => {
-    const content = typeof reader.result === 'string' ? reader.result : ''
-    routeAndLoadContent(content, file.name)
-    notify(isEn.value ? `Loaded ${file.name}` : `已载入 ${file.name}`, 'success')
-  }
-  reader.readAsText(file)
+  void openBrowserFiles(event.dataTransfer?.files)
 }
 
 function handleUtoolsEnter(action: { code: string; type: string; payload: unknown }) {
@@ -318,10 +355,11 @@ function handleUtoolsEnter(action: { code: string; type: string; payload: unknow
   const { code, type, payload } = action
 
   if (code === 'data-files' && Array.isArray(payload) && window.fundata?.readEntryFiles) {
+    if (payload.length !== 1) return singleFileNotice()
     const files = window.fundata.readEntryFiles(payload as Array<string | { path?: string }>)
-    if (files.length > 0) {
+    if (files.length === 1) {
       routeAndLoadContent(files[0].content, files[0].name)
-    }
+    } else notify(isEn.value ? 'Unable to read file (16 MB limit)' : '无法读取文件，请检查权限与大小（上限 16 MB）', 'error')
     return
   }
 
@@ -380,6 +418,7 @@ function handleUtoolsEnter(action: { code: string; type: string; payload: unknow
 }
 
 function handleGlobalKeydown(event: KeyboardEvent) {
+  if (showSettings.value) return
   if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
     event.preventDefault()
     showCmdPalette.value = !showCmdPalette.value
@@ -387,7 +426,6 @@ function handleGlobalKeydown(event: KeyboardEvent) {
   }
   if (event.key === 'Escape') {
     if (showCmdPalette.value) showCmdPalette.value = false
-    else if (showSettings.value) showSettings.value = false
     else if (mobileNavOpen.value) mobileNavOpen.value = false
   }
 }
@@ -581,6 +619,7 @@ onBeforeUnmount(() => {
             type="button"
             class="ghost-btn xs"
             data-testid="header-sample-btn"
+            :aria-label="t(locale, 'action.sample')"
             @click="handleLoadSample"
           >
             <AppIcon name="sparkles" :size="13" />
@@ -591,6 +630,7 @@ onBeforeUnmount(() => {
             type="button"
             class="ghost-btn xs"
             data-testid="header-open-btn"
+            :aria-label="t(locale, 'action.open')"
             @click="triggerOpenFile"
           >
             <AppIcon name="upload" :size="13" />
@@ -602,6 +642,7 @@ onBeforeUnmount(() => {
             type="button"
             class="ghost-btn xs"
             data-testid="header-export-btn"
+            :aria-label="t(locale, 'action.export')"
             @click="handleExportActive"
           >
             <AppIcon name="download" :size="13" />
@@ -622,7 +663,7 @@ onBeforeUnmount(() => {
       </header>
 
       <!-- Main Content Pane -->
-      <main class="main-pane">
+      <main class="main-pane" @input="markEdited">
         <!-- Overview Tool Card Grid -->
         <div v-if="isOverview" class="overview-pane" data-testid="overview-view">
           <div class="overview-filter-bar">
@@ -686,6 +727,8 @@ onBeforeUnmount(() => {
                   <div class="tool-card-headings">
                     <span class="tool-card-title">{{ isEn ? tool.nameEn : tool.nameZh }}</span>
                     <div class="tool-card-tags">
+                      <span v-if="edited.has(tool.id)" class="badge badge-accent">{{ isEn ? 'Edited' : '本次编辑' }}</span>
+                      <span v-else-if="recent.includes(tool.id)" class="badge badge-accent">{{ isEn ? 'Recent' : '最近使用' }}</span>
                       <span v-for="tag in tool.tags" :key="tag" class="mini-tag">{{ tag }}</span>
                     </div>
                   </div>
@@ -702,20 +745,21 @@ onBeforeUnmount(() => {
         </div>
 
         <!-- Active Tool Workspace (preserved across switches) -->
-        <KeepAlive v-else>
+        <KeepAlive>
           <component
+            v-if="activeToolId"
             :is="activeToolComponent"
             :key="activeToolId"
             ref="activeToolRef"
             :settings="studio.settings"
             @copy="copyText"
             @export="exportFile"
-            @metrics="(m: string) => (liveMetrics = m)"
+            @metrics="recordMetrics"
           />
         </KeepAlive>
       </main>
 
-      <!-- Slim Bottom Status Bar (26px) -->
+      <!-- Bottom status bar -->
       <footer class="status-bar">
         <div class="status-left">
           <span class="status-tool-name">
@@ -734,7 +778,19 @@ onBeforeUnmount(() => {
         </div>
 
         <div class="status-right">
-          <span class="offline-indicator">
+          <select
+            v-if="activeToolId && resultTools.includes(activeToolId)"
+            class="pill-select result-select"
+            :aria-label="isEn ? 'Send result to' : '结果送到'"
+            data-testid="send-result"
+            @change="sendResult"
+          >
+            <option value="" disabled selected>{{ isEn ? 'Send result to…' : '结果送到…' }}</option>
+            <option v-for="tool in targets.filter(t => t.id !== activeToolId)" :key="tool.id" :value="tool.id">
+              {{ isEn ? tool.shortEn : tool.shortZh }}
+            </option>
+          </select>
+          <span v-else class="offline-indicator">
             <span class="offline-dot" />
             {{ t(locale, 'status.offline') }}
           </span>
@@ -1251,8 +1307,11 @@ onBeforeUnmount(() => {
 }
 
 /* Bottom Status Bar (26px) */
+.status-right { flex-shrink: 0; }
+.result-select { height: 24px; color: var(--accent); }
+
 .status-bar {
-  height: 26px;
+  height: 30px;
   padding: 0 12px;
   display: flex;
   align-items: center;
@@ -1328,12 +1387,14 @@ onBeforeUnmount(() => {
     left: 0;
     bottom: 0;
     width: 210px !important;
+    visibility: hidden;
     transform: translateX(-100%);
     transition: transform 180ms ease;
     box-shadow: var(--shadow-modal);
   }
 
   .workbench-nav.mobile-open {
+    visibility: visible;
     transform: translateX(0);
   }
 

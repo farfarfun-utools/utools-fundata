@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ModalShell from './ModalShell.vue'
 import { computed, nextTick, ref, watch } from 'vue'
 import type { Locale } from '../lib/i18n'
 import { TOOL_CATEGORIES, TOOL_REGISTRY, type ActiveView } from '../lib/storage'
@@ -120,13 +121,14 @@ function choose(id: ActiveView) {
 </script>
 
 <template>
-  <div
+  <ModalShell
     v-if="open"
-    class="modal-backdrop palette-backdrop"
+    :aria-label="locale === 'en' ? 'Quick jump' : '快速跳转'"
+    class="palette-backdrop"
     data-testid="cmd-palette-modal"
-    @click.self="emit('close')"
+    @close="emit('close')"
   >
-    <div class="palette-card" role="dialog" aria-modal="true">
+    <div class="palette-card">
       <div class="palette-search-row">
         <AppIcon name="search" :size="15" class="search-ico" />
         <input
@@ -171,7 +173,7 @@ function choose(id: ActiveView) {
         </div>
       </div>
     </div>
-  </div>
+  </ModalShell>
 </template>
 
 <style scoped>

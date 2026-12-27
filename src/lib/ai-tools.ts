@@ -34,6 +34,7 @@ function asRecord(params: unknown): Record<string, unknown> | null {
 export function convertDataFormatTool(params: unknown): ToolResultBase & {
   output?: string
   detectedFrom?: ConvertFormat
+  tableWarnings?: ReturnType<typeof convertFormat>['tableWarnings']
   to?: ConvertFormat
 } {
   const rec = asRecord(params)
@@ -67,8 +68,7 @@ export function convertDataFormatTool(params: unknown): ToolResultBase & {
     )
     return {
       ok: true,
-      output: result.output,
-      detectedFrom: result.detectedFrom,
+      ...result,
       to: rec.to as ConvertFormat,
     }
   } catch (err) {

@@ -6,6 +6,8 @@ import { SAMPLES } from '../src/lib/storage'
 
 describe('FunData 15-in-1 Studio App', () => {
   beforeEach(() => {
+    HTMLDialogElement.prototype.showModal = vi.fn()
+    HTMLDialogElement.prototype.close = vi.fn()
     const store = new Map<string, string>()
     Object.defineProperty(window, 'localStorage', {
       configurable: true,
@@ -78,6 +80,33 @@ describe('FunData 15-in-1 Studio App', () => {
     wrapper.unmount()
   })
 
+  it('keeps session drafts across the overview, warns before replacing them, and sends only results', async () => {
+    const wrapper = mount(App)
+    const el = (id: string) => wrapper.get(`[data-testid="${id}"]`)
+    await el('tool-card-convert').trigger('click')
+    await el('convert-input').setValue('[{"id":2,"name":null}]')
+    await el('convert-to-select').setValue('csv')
+    expect(wrapper.get('.table-warnings').text()).toContain('id')
+    expect(wrapper.get('.table-warnings').text()).toContain('name')
+    await el('back-overview-btn').trigger('click')
+    expect(el('tool-card-convert').text()).toContain('本次编辑')
+    await el('tool-card-convert').trigger('click')
+    const source = el('convert-input').element as HTMLTextAreaElement
+    expect(source.value).toBe('[{"id":2,"name":null}]')
+    const output = (el('convert-output').element as HTMLTextAreaElement).value
+    await el('send-result').setValue('textbatch')
+    await nextTick()
+    expect((el('batch-textarea').element as HTMLTextAreaElement).value).toBe(output)
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    await el('send-result').setValue('convert')
+    expect(confirm).toHaveBeenCalled()
+    expect(wrapper.find('[data-testid="tool-textbatch"]').exists()).toBe(true)
+    confirm.mockRestore()
+    await el('nav-tool-convert').trigger('click')
+    expect((el('convert-input').element as HTMLTextAreaElement).value).toBe(source.value)
+    wrapper.unmount()
+  })
+
   it('toggles theme (system -> light -> dark) and locale (zh-CN <-> en)', async () => {
     const wrapper = mount(App)
 
@@ -122,6 +151,12 @@ describe('FunData 15-in-1 Studio App', () => {
     expect((wrapper.find('[data-testid="cron-input"]').element as HTMLInputElement).value).toBe(
       '*/5 * * * *',
     )
+
+    enterCb!({ code: 'data-files', type: 'files', payload: ['one.csv', 'two.csv'] })
+    await nextTick()
+    expect(window.fundata.readEntryFiles).not.toHaveBeenCalled()
+    expect(wrapper.text()).toContain('每次只能打开一个文件')
+    expect(wrapper.find('[data-testid="tool-cron"]').exists()).toBe(true)
 
     // 3. Entry .proto file -> routes to proto tool
     enterCb!({ code: 'data-files', type: 'files', payload: [{ path: '/tmp/schema.proto' }] })

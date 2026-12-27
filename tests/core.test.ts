@@ -385,3 +385,14 @@ describe('10. Text Diff, Batch Ops & Smart Auto-Routing', () => {
     expect(detectRouteForInput('raw', 'init.sql').tool).toBe('sql')
   })
 })
+
+it('identifies table columns where values change type or become blank', () => {
+  const input = '[{"a":123,"b":{"x":true},"c":null,"constructor":"ok"},{"a":true,"b":[1],"c":""},{}]'
+  for (const format of ['csv', 'tsv'] as const) {
+    const converted = convertFormat(input, 'json', format)
+    expect(converted.tableWarnings).toEqual({ asText: ['a', 'b'], empty: ['c', 'constructor', 'a', 'b'] })
+    expect(converted.output).not.toContain('native code')
+    expect(convertFormat('[{"a":"text"}]', 'json', format).tableWarnings).toBeUndefined()
+  }
+  expect(convertFormat(input, 'json', 'yaml').tableWarnings).toBeUndefined()
+})
