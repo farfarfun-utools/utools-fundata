@@ -802,7 +802,7 @@ onBeforeUnmount(() => {
     <input
       ref="fileInputRef"
       type="file"
-      class="sr-only"
+      hidden
       accept=".json,.json5,.yaml,.yml,.toml,.xml,.csv,.tsv,.ini,.ndjson,.jsonl,.proto,.sql,.txt"
       @change="handleBrowserFileChange"
     />
@@ -1415,17 +1415,6 @@ onBeforeUnmount(() => {
   .overview-grid {
     grid-template-columns: minmax(0, 1fr);
   }
-}
-
-.sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  border: 0;
 }
 
 .studio-toast {
