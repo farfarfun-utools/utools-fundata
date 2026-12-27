@@ -25,18 +25,20 @@ const sourceFormat = ref<ConvertFormat | 'auto'>('auto')
 const targetFormat = ref<ConvertFormat>('yaml')
 const indent = ref<IndentOption>(props.settings.defaultIndent)
 const inputText = ref(CONVERT_SAMPLES.json)
+const showOutput = ref(false)
 
 const result = computed(() => {
   if (!inputText.value.trim()) {
-    return { output: '', detectedFrom: null as ConvertFormat | null, error: '' }
+    return { output: '', detectedFrom: null, tableWarnings: undefined, error: '' }
   }
   try {
     const res = convertFormat(inputText.value, sourceFormat.value, targetFormat.value, indent.value)
-    return { output: res.output, detectedFrom: res.detectedFrom, error: '' }
+    return { ...res, error: '' }
   } catch (err) {
     return {
       output: '',
-      detectedFrom: null as ConvertFormat | null,
+      detectedFrom: null,
+      tableWarnings: undefined,
       error: err instanceof Error ? err.message : 'Conversion failed',
     }
   }
@@ -77,6 +79,7 @@ function loadSample() {
 }
 
 function applyInput(text: string) {
+  showOutput.value = false
   sourceFormat.value = 'auto'
   inputText.value = text
   const detected = result.value.detectedFrom
@@ -100,7 +103,7 @@ function getExportPayload() {
   }
   return {
     filename: `converted.${extMap[targetFormat.value]}`,
-    content: result.value.output || inputText.value,
+    content: result.value.output,
   }
 }
 
@@ -111,7 +114,7 @@ defineExpose({ loadSample, applyInput, getExportPayload })
   <div class="tool-workspace" data-testid="tool-convert">
     <div class="tool-toolbar">
       <div class="tool-toolbar-group">
-        <select v-model="sourceFormat" class="pill-select" data-testid="convert-from-select">
+        <select v-model="sourceFormat" class="pill-select" data-testid="convert-from-select" :aria-label="isEn ? 'Input format' : '输入格式'">
           <option value="auto">{{ isEn ? 'Auto Detect' : '自动识别' }}</option>
           <option v-for="fmt in CONVERT_FORMATS" :key="fmt.id" :value="fmt.id">
             {{ fmt.label }}
@@ -129,13 +132,13 @@ defineExpose({ loadSample, applyInput, getExportPayload })
           <AppIcon name="arrows-left-right" :size="14" />
         </button>
 
-        <select v-model="targetFormat" class="pill-select" data-testid="convert-to-select">
+        <select v-model="targetFormat" class="pill-select" data-testid="convert-to-select" :aria-label="isEn ? 'Output format' : '输出格式'">
           <option v-for="fmt in CONVERT_FORMATS" :key="fmt.id" :value="fmt.id">
             {{ fmt.label }}
           </option>
         </select>
 
-        <select v-model="indent" class="pill-select">
+        <select v-model="indent" class="pill-select" :aria-label="isEn ? 'Indentation' : '缩进'">
           <option value="2">2 Spaces</option>
           <option value="4">4 Spaces</option>
           <option value="tab">Tab</option>
@@ -164,7 +167,19 @@ defineExpose({ loadSample, applyInput, getExportPayload })
       <span>{{ result.error }}</span>
     </div>
 
-    <div class="tool-split">
+    <div v-if="result.tableWarnings" class="table-warnings" role="status">
+      <div v-if="result.tableWarnings.asText.length">
+        {{ isEn ? 'Converted to text' : '转为文本的列' }} · {{ result.tableWarnings.asText.join(', ') }}
+      </div>
+      <div v-if="result.tableWarnings.empty.length">
+        {{ isEn ? 'Null and missing values become blank' : 'null、缺失值会与空字符串合并的列' }} · {{ result.tableWarnings.empty.join(', ') }}
+      </div>
+    </div>
+    <div class="pane-switch">
+      <button type="button" class="chip-btn" :class="{ active: !showOutput }" :aria-pressed="!showOutput" @click="showOutput = false">{{ isEn ? 'Input' : '输入' }}</button>
+      <button type="button" class="chip-btn" :class="{ active: showOutput }" :aria-pressed="showOutput" @click="showOutput = true">{{ isEn ? 'Result' : '结果' }}</button>
+    </div>
+    <div class="tool-split" :class="{ 'show-output': showOutput }">
       <div class="tool-pane">
         <div class="pane-header">
           <span class="pane-title">
@@ -225,3 +240,24 @@ defineExpose({ loadSample, applyInput, getExportPayload })
     </div>
   </div>
 </template>
+
+<style scoped>
+.table-warnings {
+  flex: none;
+  padding: 6px 12px;
+  color: var(--text-primary);
+  background: var(--accent-soft);
+  font-size: 12px;
+  max-height: 80px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.pane-switch { display: none; }
+
+@media (max-width: 640px) {
+  .pane-switch { display: flex; gap: 6px; padding: 6px 12px; }
+  .tool-split { grid-template-rows: minmax(0, 1fr); }
+  .tool-split:not(.show-output) .tool-pane:last-child,
+  .show-output .tool-pane:first-child { display: none; }
+}
+</style>

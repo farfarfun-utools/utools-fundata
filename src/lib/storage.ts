@@ -87,7 +87,7 @@ export const TOOL_REGISTRY: ToolMeta[] = [
     nameEn: '10-Format Converter',
     shortZh: '格式互转',
     shortEn: 'Convert',
-    descZh: 'JSON / JSON5 / YAML / TOML / XML / CSV / TSV / INI / NDJSON / Query 双向无损互转',
+    descZh: 'JSON / JSON5 / YAML / TOML / XML / CSV / TSV / INI / NDJSON / Query 互转，提示表格列的类型变化',
     descEn: 'Bidirectional conversion across JSON, YAML, TOML, XML, CSV, INI, NDJSON & Query',
     tags: ['JSON', 'YAML', 'TOML', 'XML', 'CSV'],
     keywords: ['convert', 'json', 'json5', 'yaml', 'yml', 'toml', 'xml', 'csv', 'tsv', 'ini', 'ndjson', 'query', '格式', '互转', '转换'],

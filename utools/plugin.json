@@ -77,7 +77,7 @@
     },
     {
       "code": "data-files",
-      "explain": "用数形万变打开并转换数据、SQL 或 Protobuf 文件",
+      "explain": "用数形万变打开一个数据、SQL 或 Protobuf 文件",
       "cmds": [
         {
           "type": "files",
@@ -85,7 +85,7 @@
           "fileType": "file",
           "match": "/\\.(yaml|yml|toml|xml|csv|tsv|ini|ndjson|jsonl|proto|sql|txt)$/i",
           "minLength": 1,
-          "maxLength": 10
+          "maxLength": 1
         }
       ]
     },
@@ -104,7 +104,7 @@
   ],
   "tools": {
     "convert_data_format": {
-      "description": "离线在 JSON / JSON5 / YAML / TOML / XML / CSV / TSV / INI / NDJSON / Query 之间转换数据格式。",
+      "description": "离线在 JSON / JSON5 / YAML / TOML / XML / CSV / TSV / INI / NDJSON / Query 之间转换数据格式。CSV / TSV 结果通过 tableWarnings 标记转为文本或空白的列。",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,

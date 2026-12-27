@@ -75,18 +75,13 @@ window.fundata = {
     return readSafeFile(picked[0])
   },
   readEntryFiles(files) {
-    if (!Array.isArray(files)) return []
-    const out = []
-    for (const item of files.slice(0, 10)) {
-      const filePath = typeof item === 'string' ? item : item?.path
-      if (!filePath) continue
-      try {
-        out.push(readSafeFile(filePath))
-      } catch {
-        // skip unreadable entry files safely
-      }
+    if (!Array.isArray(files) || files.length !== 1) return []
+    const item = files[0]
+    try {
+      return [readSafeFile(typeof item === 'string' ? item : item?.path)]
+    } catch {
+      return []
     }
-    return out
   },
   saveFile(defaultName, content) {
     if (typeof content !== 'string' || Buffer.byteLength(content, 'utf8') > MAX_FILE_BYTES) {

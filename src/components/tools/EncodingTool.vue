@@ -70,7 +70,7 @@ function loadSample() {
 
 function applyInput(text: string) {
   const trimmed = text.trim()
-  codecInput.value = trimmed
+  codecInput.value = text
   if (/%[0-9a-fA-F]{2}/.test(trimmed)) {
     codecKind.value = 'url'
     codecDirection.value = 'decode'
@@ -86,7 +86,7 @@ function applyInput(text: string) {
 function getExportPayload() {
   return {
     filename: `codec-${codecKind.value}.txt`,
-    content: codecResult.value.output || codecInput.value,
+    content: codecResult.value.output,
   }
 }
 

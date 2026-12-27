@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ModalShell from './ModalShell.vue'
 import { t } from '../lib/i18n'
 import type { FunDataSettings } from '../lib/storage'
 import AppIcon from './AppIcon.vue'
@@ -33,8 +34,8 @@ function patch(partial: Partial<FunDataSettings>) {
 </script>
 
 <template>
-  <div v-if="open" class="modal-backdrop" data-testid="settings-modal" @click.self="emit('close')">
-    <div class="modal-card" role="dialog" aria-modal="true">
+  <ModalShell v-if="open" :aria-label="t(settings.locale, 'action.settings')" data-testid="settings-modal" @close="emit('close')">
+    <div class="modal-card">
       <div class="modal-header">
         <h3 class="modal-title">{{ t(settings.locale, 'action.settings') }}</h3>
         <button type="button" class="icon-btn" aria-label="Close" @click="emit('close')">
@@ -178,7 +179,7 @@ function patch(partial: Partial<FunDataSettings>) {
         </button>
       </div>
     </div>
-  </div>
+  </ModalShell>
 </template>
 
 <style scoped>

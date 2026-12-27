@@ -106,14 +106,11 @@ describe('utools/preload.js', () => {
     utoolsMock.showOpenDialog.mockReturnValue([hugeFile])
     expect(() => win.fundata.openFile()).toThrow('16 MB')
 
-    // readEntryFiles skips unreadable / symlink / oversized entries safely
-    const entries = win.fundata.readEntryFiles([
-      { path: goodFile },
-      { path: symFile },
-      { path: hugeFile },
-      'relative.json',
-    ])
-    expect(entries).toEqual([{ name: 'sample.json', content: '{"ok":true}' }])
+    expect(win.fundata.readEntryFiles([{ path: goodFile }, { path: goodFile }])).toEqual([])
+    for (const invalid of [symFile, hugeFile, 'relative.json']) {
+      expect(win.fundata.readEntryFiles([invalid])).toEqual([])
+    }
+    expect(win.fundata.readEntryFiles([{ path: goodFile }])).toEqual([{ name: 'sample.json', content: '{"ok":true}' }])
   })
 
   it('saves files safely and rejects >16MB export payloads', () => {

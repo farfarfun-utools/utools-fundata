@@ -371,7 +371,12 @@ function cellToString(value: unknown): string {
   return String(value)
 }
 
-export function serializeDelimited(data: unknown, delimiter: ',' | '\t'): string {
+export interface TableWarnings {
+  asText: string[]
+  empty: string[]
+}
+
+export function serializeDelimited(data: unknown, delimiter: ',' | '\t', warnings?: TableWarnings): string {
   let records: Record<string, unknown>[]
   if (Array.isArray(data)) {
     if (data.length === 0) return ''
@@ -394,9 +399,20 @@ export function serializeDelimited(data: unknown, delimiter: ',' | '\t'): string
   }
 
   const headerLine = columns.map((col) => escapeDelimitedCell(col, delimiter)).join(delimiter)
+  const asText = new Set<string>()
+  const empty = new Set<string>()
   const dataLines = records.map((record) =>
-    columns.map((col) => escapeDelimitedCell(cellToString(record[col]), delimiter)).join(delimiter),
+    columns.map((col) => {
+      const value = Object.hasOwn(record, col) ? record[col] : undefined
+      if (value == null) empty.add(col)
+      else if (typeof value !== 'string') asText.add(col)
+      return escapeDelimitedCell(cellToString(value), delimiter)
+    }).join(delimiter),
   )
+  if (warnings) {
+    warnings.asText = [...asText]
+    warnings.empty = [...empty]
+  }
 
   return [headerLine, ...dataLines].join('\n')
 }
@@ -765,7 +781,7 @@ function parseByFormat(input: string, format: ConvertFormat): unknown {
   }
 }
 
-function serializeByFormat(data: unknown, format: ConvertFormat, indent: IndentOption): string {
+function serializeByFormat(data: unknown, format: ConvertFormat, indent: IndentOption, warnings: TableWarnings): string {
   const indentStr = indentToString(indent)
   const indentNum = indent === 'tab' ? 2 : Number(indent)
 
@@ -787,9 +803,9 @@ function serializeByFormat(data: unknown, format: ConvertFormat, indent: IndentO
     case 'xml':
       return serializeJsonToXml(data, indent)
     case 'csv':
-      return serializeDelimited(data, ',')
+      return serializeDelimited(data, ',', warnings)
     case 'tsv':
-      return serializeDelimited(data, '\t')
+      return serializeDelimited(data, '\t', warnings)
     case 'ini':
       return serializeJsonToIni(data)
     case 'ndjson':
@@ -804,10 +820,12 @@ export function convertFormat(
   from: ConvertFormat | 'auto',
   to: ConvertFormat,
   indent: IndentOption = '2',
-): { output: string; detectedFrom: ConvertFormat } {
+): { output: string; detectedFrom: ConvertFormat; tableWarnings?: TableWarnings } {
   const detectedFrom = from === 'auto' ? detectConvertFormat(input) : from
   const rawParsed = parseByFormat(input, detectedFrom)
   const parsed = rawParsed === undefined ? null : rawParsed
-  const output = serializeByFormat(parsed, to, indent) ?? ''
+  const warnings: TableWarnings = { asText: [], empty: [] }
+  const output = serializeByFormat(parsed, to, indent, warnings) ?? ''
+  if (warnings.asText.length || warnings.empty.length) return { output, detectedFrom, tableWarnings: warnings }
   return { output, detectedFrom }
 }

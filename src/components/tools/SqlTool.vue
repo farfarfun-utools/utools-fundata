@@ -78,7 +78,7 @@ function applyInput(text: string) {
 function getExportPayload() {
   return {
     filename: `query-${dialect.value}.sql`,
-    content: result.value.output || inputSql.value,
+    content: result.value.output,
   }
 }
 
